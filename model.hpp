@@ -136,8 +136,10 @@ fclose(g);
     oldStats = ctx->getStats(&mem);
     offset = FoundState - oldStats;
 
-    // Reallocate merged PPM_CONTEXT + STATE structure
-    newctx = mem.ShrinkUnits( ctx, oldSize, 1+(ctx->NumStats) );
+    // Reallocate merged PPM_CONTEXT + STATE structure (deferred free)
+    PPM_CONTEXT* toFree = NULL;
+    uint toFreeNU = 0;
+    newctx = mem.ShrinkUnits( ctx, oldSize, 1+(ctx->NumStats), &toFree, &toFreeNU );
 
     // Update the pointer in the STATE where this context was stored
     // ctx is SuffCache[ctx_order], which came from StateCacheCopy[ctx_order]
@@ -172,6 +174,11 @@ fclose(g);
     }
 
     FoundState = newctx->getStats(&mem) + offset;
+
+    // Now free the old context
+    if( toFree != NULL ) {
+      mem.FreeContext(toFree, toFreeNU);
+    }
   }
 
   uint ProcessByte( uint c ) {
@@ -296,6 +303,11 @@ fclose(g);
     Flag = (FSymbol>=0x40) ? F_HasText : 0;
 
     // add new symbol to higher orders
+    // Track contexts to free after updating all pointers
+    PPM_CONTEXT* contextsToFree[MAX_O+1];
+    uint contextsToFreeNU[MAX_O+1];
+    int numToFree = 0;
+
     for( i=maxorder; i>order; i-- ) {
       pc = SuffCache[i];
       ns1 = NumStats_Cache[i]; ++pc[0].NumStats;
@@ -303,9 +315,18 @@ fclose(g);
       // Get oldStats before reallocation
       STATE* oldStats = pc->getStats(&mem);
 
-      // Reallocate merged PPM_CONTEXT + STATE structure
-      PPM_CONTEXT* newpc = mem.ExpandUnits( pc, 1+ns1 );
+      // Reallocate merged PPM_CONTEXT + STATE structure (deferred free)
+      PPM_CONTEXT* toFree = NULL;
+      uint toFreeNU = 0;
+      PPM_CONTEXT* newpc = mem.ExpandUnits( pc, 1+ns1, &toFree, &toFreeNU );
       if( newpc==0 ) return 0;
+
+      // Track for deferred freeing
+      if( toFree != NULL ) {
+        contextsToFree[numToFree] = toFree;
+        contextsToFreeNU[numToFree] = toFreeNU;
+        numToFree++;
+      }
 
       // Update the pointer in the STATE where this context was stored
       // SuffCache[i] came from StateCacheCopy[i] (which is StateCache[i-1])
@@ -341,6 +362,11 @@ fclose(g);
       p = pc->UpdateHigherOrder( FSymbol, FFreq, s0, ns1,ns, Flag, see, p );
       p[0].setSUCC( iSuccessor ); // mostly pText?
       StateCache[i] = p;
+    }
+
+    // Now free all the old contexts
+    for( int j=0; j<numToFree; j++ ) {
+      mem.FreeContext(contextsToFree[j], contextsToFreeNU[j]);
     }
 
     --OrderFall; order = f_order0 ? 0 : ++order;

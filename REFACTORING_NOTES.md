@@ -37,21 +37,38 @@ This refactoring merges PPM_CONTEXT and its STATE array into a single contiguous
 
 ## Known Issues
 
-⚠️ The implementation has pointer tracking bugs that cause segmentation faults and double frees. The issue is that when contexts are reallocated, not all pointers are being updated correctly. Specifically:
+⚠️ The implementation has pointer tracking bugs that cause segmentation faults and double frees even with deferred freeing.
 
-1. CacheSuccessors may access stale StateCache pointers
-2. MinContext may reference freed memory after reallocation
-3. Some edge cases in pointer range checking may not be covered
+### Latest Changes (Deferred Freeing)
+- Modified `ExpandUnits` and `ShrinkUnits` to NOT immediately free old contexts
+- Instead, they return the old context pointer via output parameters
+- Caller updates all pointers FIRST, then frees all old contexts at once
+- This prevents use-after-free when checking pointer ranges with dangling `oldStats` pointer
+
+### Remaining Issues
+Despite deferred freeing, crashes still occur in malloc/new, suggesting:
+1. Memory corruption before/during reallocation
+2. Possible incorrect size calculations
+3. Potential double-free from another code path
+4. Buffer overflow corrupting malloc metadata
+
+### Debugging Observations
+- GDB shows crash in `tcache_get_n` (malloc internals)
+- Called from `AllocContext(N=5)` within `ExpandUnits`
+- Suggests malloc's internal structures are corrupted before this allocation
+- No "size mismatch" errors from sanity checks, so sizes appear correct
 
 ## Next Steps
 
 To complete this refactoring:
 
-1. Add comprehensive pointer validity checks before dereferencing
-2. Consider tracking parent STATE pointers more persistently (e.g., in PPM_CONTEXT structure)
-3. Add extensive logging to trace all pointer updates and accesses
-4. Consider using address sanitizer (ASAN) for more detailed memory error detection
-5. Review all code paths that access contexts/states to ensure they use updated pointers
+1. Use AddressSanitizer (ASAN) to detect memory corruption: `g++ -fsanitize=address`
+2. Add guard bytes around allocations to detect buffer overruns
+3. Check if MinContext/MaxContext pointers are being properly updated
+4. Verify that FreeContext is only called once per allocation
+5. Consider tracking ALL allocations in a registry to detect double-frees
+6. Add memory poisoning to detect use-after-free earlier
+7. Review ORDER0 special case - it's allocated differently and may need special handling
 
 ## Architecture Notes
 

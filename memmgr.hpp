@@ -89,9 +89,17 @@ struct Ptr_Manager {
 
   // Expand merged PPM_CONTEXT + STATE array by 1 unit
   // Returns new PPM_CONTEXT* with reallocated structure
-  PPM_CONTEXT* ExpandUnits(PPM_CONTEXT* OldPtr, uint OldNU) {
+  // NOTE: Caller must call FreeContext(OldPtr, OldNU) after updating all pointers
+  PPM_CONTEXT* ExpandUnits(PPM_CONTEXT* OldPtr, uint OldNU, PPM_CONTEXT** toFree, uint* toFreeNU) {
     PPM_CONTEXT* p = 0;
     if( OldPtr!=0 ) {
+      // Sanity check: OldNU should match the actual NumStats+1
+      uint actualStates = OldPtr->NumStats + 1;
+      if( OldNU != actualStates - 1 ) {
+        fprintf(stderr, "ExpandUnits: size mismatch! OldNU=%u, but NumStats=%u (actualStates=%u)\n",
+                OldNU, (uint)OldPtr->NumStats, actualStates);
+      }
+
       // Allocate new merged structure with OldNU+1 states
       p = (PPM_CONTEXT*)AllocContext(OldNU+1);
       if( p!=0 ) {
@@ -101,8 +109,9 @@ struct Ptr_Manager {
         STATE* oldStats = (STATE*)((byte*)OldPtr + sizeof(PPM_CONTEXT));
         STATE* newStats = (STATE*)((byte*)p + sizeof(PPM_CONTEXT));
         memcpy(newStats, oldStats, sizeof(STATE) * OldNU);
-        // Free old merged structure
-        FreeContext(OldPtr, OldNU);
+        // Don't free yet - caller will do it after updating pointers
+        if( toFree ) *toFree = OldPtr;
+        if( toFreeNU ) *toFreeNU = OldNU;
       }
     }
     return p;
@@ -110,7 +119,8 @@ struct Ptr_Manager {
 
   // Shrink merged PPM_CONTEXT + STATE array
   // Returns new PPM_CONTEXT* with reallocated structure
-  PPM_CONTEXT* ShrinkUnits(PPM_CONTEXT* OldPtr, uint OldNU, uint NewNU) {
+  // NOTE: Caller must call FreeContext(OldPtr, OldNU) after updating all pointers
+  PPM_CONTEXT* ShrinkUnits(PPM_CONTEXT* OldPtr, uint OldNU, uint NewNU, PPM_CONTEXT** toFree, uint* toFreeNU) {
     PPM_CONTEXT* p = 0;
     if( OldPtr!=0 ) {
       // Allocate new merged structure with NewNU states
@@ -122,8 +132,9 @@ struct Ptr_Manager {
         STATE* oldStats = (STATE*)((byte*)OldPtr + sizeof(PPM_CONTEXT));
         STATE* newStats = (STATE*)((byte*)p + sizeof(PPM_CONTEXT));
         memcpy(newStats, oldStats, sizeof(STATE) * NewNU);
-        // Free old merged structure
-        FreeContext(OldPtr, OldNU);
+        // Don't free yet - caller will do it after updating pointers
+        if( toFree ) *toFree = OldPtr;
+        if( toFreeNU ) *toFreeNU = OldNU;
       }
     }
     return p;
