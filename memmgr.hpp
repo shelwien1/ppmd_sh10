@@ -35,8 +35,21 @@ struct Ptr_Manager {
     return p;
   }
 
+  // Allocate PPM_CONTEXT + STATE[N] array contiguously
+  void* AllocContext(uint N) {
+    void* p;
+    size_t size = sizeof(PPM_CONTEXT) + sizeof(STATE) * N;
+    p = new byte[size];
+    return (PPM_CONTEXT*)p;
+  }
+
   void FreeContext( void* p ) {
     if( p!=0 ) delete (PPM_CONTEXT*)p;
+  }
+
+  // Free PPM_CONTEXT + STATE[N] array allocated contiguously
+  void FreeContext( void* p, uint N ) {
+    if( p!=0 ) delete[] (byte*)p;
   }
 
   void* AllocUnits(uint NU) {
@@ -69,6 +82,48 @@ struct Ptr_Manager {
       if( p!=0 ) {
         UnitsCpy( p, OldPtr, NewNU );
         FreeUnits( OldPtr, OldNU );
+      }
+    }
+    return p;
+  }
+
+  // Expand merged PPM_CONTEXT + STATE array by 1 unit
+  // Returns new PPM_CONTEXT* with reallocated structure
+  PPM_CONTEXT* ExpandUnits(PPM_CONTEXT* OldPtr, uint OldNU) {
+    PPM_CONTEXT* p = 0;
+    if( OldPtr!=0 ) {
+      // Allocate new merged structure with OldNU+1 states
+      p = (PPM_CONTEXT*)AllocContext(OldNU+1);
+      if( p!=0 ) {
+        // Copy the PPM_CONTEXT header
+        memcpy(p, OldPtr, sizeof(PPM_CONTEXT));
+        // Copy the STATE array (OldNU elements)
+        STATE* oldStats = (STATE*)((byte*)OldPtr + sizeof(PPM_CONTEXT));
+        STATE* newStats = (STATE*)((byte*)p + sizeof(PPM_CONTEXT));
+        memcpy(newStats, oldStats, sizeof(STATE) * OldNU);
+        // Free old merged structure
+        FreeContext(OldPtr, OldNU);
+      }
+    }
+    return p;
+  }
+
+  // Shrink merged PPM_CONTEXT + STATE array
+  // Returns new PPM_CONTEXT* with reallocated structure
+  PPM_CONTEXT* ShrinkUnits(PPM_CONTEXT* OldPtr, uint OldNU, uint NewNU) {
+    PPM_CONTEXT* p = 0;
+    if( OldPtr!=0 ) {
+      // Allocate new merged structure with NewNU states
+      p = (PPM_CONTEXT*)AllocContext(NewNU);
+      if( p!=0 ) {
+        // Copy the PPM_CONTEXT header
+        memcpy(p, OldPtr, sizeof(PPM_CONTEXT));
+        // Copy the STATE array (NewNU elements)
+        STATE* oldStats = (STATE*)((byte*)OldPtr + sizeof(PPM_CONTEXT));
+        STATE* newStats = (STATE*)((byte*)p + sizeof(PPM_CONTEXT));
+        memcpy(newStats, oldStats, sizeof(STATE) * NewNU);
+        // Free old merged structure
+        FreeContext(OldPtr, OldNU);
       }
     }
     return p;

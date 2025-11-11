@@ -1,10 +1,12 @@
 
 STATE* PPM_CONTEXT::getStats( Ptr_Manager* mem ) {
-  return (STATE*)iStats;
+  // Return memory right after PPM_CONTEXT structure
+  return (STATE*)((byte*)this + sizeof(PPM_CONTEXT));
 }
 
 void PPM_CONTEXT::setStats( STATE* p, Ptr_Manager* mem ) {
-  iStats = ((byte*)p);
+  // Do nothing - STATE array is allocated contiguously with PPM_CONTEXT
+  // iStats is no longer used
 }
 
 //PPM_CONTEXT* PPM_CONTEXT::getSuff( Ptr_Manager* mem ) { return (PPM_CONTEXT*)iSuffix; }
