@@ -1,0 +1,8 @@
+# Build artifacts
+pmd
+pmd.exe
+*.exe
+
+# Test output files
+1
+2
